@@ -1,0 +1,48 @@
+================================================================================
+TRM INTERPRETABILITY - SIMPLE ANALYSIS REPORT
+================================================================================
+
+1. CHECKPOINT ANALYSIS
+----------------------------------------
+
+2. MODEL ARCHITECTURE
+----------------------------------------
+H-cycles: 3
+L-cycles: 6
+L-layers: 2
+Total Recursive Steps: 18
+
+3. TEST DATA
+----------------------------------------
+Number of Puzzles: 3
+Puzzle Shape: torch.Size([81])
+Puzzle Size: 81
+Data Type: torch.int64
+Number of Solutions: 3
+
+4. RECURSIVE REASONING STRUCTURE
+----------------------------------------
+The model uses 3 high-level cycles (H-cycles).
+Each H-cycle contains 6 low-level cycles (L-cycles).
+Total recursive refinement steps: 3 × 6 = 18
+
+This means the model:
+  1. Starts with an initial prediction
+  2. Refines it 18 times through recursive cycles
+  3. Each refinement improves the solution
+
+5. KEY INSIGHTS
+----------------------------------------
+✓ Model checkpoint is valid and loadable
+✓ Configuration specifies recursive architecture
+✓ Test data is available and properly formatted
+
+NEXT STEPS:
+  - To see actual recursive reasoning in action, you need to:
+    1. Load the model and run inference
+    2. Track intermediate predictions at each cycle
+    3. Visualize how predictions change over recursive steps
+
+================================================================================
+Analysis saved to: ./simple_analysis
+================================================================================

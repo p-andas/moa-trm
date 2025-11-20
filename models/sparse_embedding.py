@@ -29,13 +29,48 @@ class CastedSparseEmbedding(nn.Module):
         if not self.training:
             # Test mode, no gradient
             return self.weights[inputs].to(self.cast_to)
-            
-        # Training mode, fill puzzle embedding from weights
-        with torch.no_grad():
-            self.local_weights.copy_(self.weights[inputs])
-            self.local_ids.copy_(inputs)
-
-        return self.local_weights.to(self.cast_to)
+        
+        # Get actual batch size from inputs
+        actual_batch_size = inputs.shape[0]
+        embedding_dim = self.weights.shape[1]
+        current_buffer_size = self.local_weights.shape[0]
+        
+        # Handle variable batch sizes (needed for per-sample routing)
+        # Strategy: resize buffer only if too small, use slice if too large
+        # This preserves optimizer references while handling variable batch sizes
+        if actual_batch_size > current_buffer_size:
+            # Buffer too small - need to resize (this is rare, only happens on first larger batch)
+            # Unregister old buffers and register new ones
+            delattr(self, 'local_weights')
+            delattr(self, 'local_ids')
+            self.register_buffer(
+                'local_weights',
+                torch.zeros(actual_batch_size, embedding_dim, requires_grad=True, device=self.weights.device, dtype=self.weights.dtype),
+                persistent=False
+            )
+            self.register_buffer(
+                'local_ids',
+                torch.zeros(actual_batch_size, dtype=torch.int32, device=self.weights.device),
+                persistent=False
+            )
+            # Copy weights and IDs
+            with torch.no_grad():
+                self.local_weights.copy_(self.weights[inputs])
+                self.local_ids.copy_(inputs)
+            return self.local_weights.to(self.cast_to)
+        elif actual_batch_size < current_buffer_size:
+            # Buffer too large - use slice to avoid breaking optimizer references
+            # Update only the needed portion
+            with torch.no_grad():
+                self.local_weights[:actual_batch_size].copy_(self.weights[inputs])
+                self.local_ids[:actual_batch_size].copy_(inputs)
+            return self.local_weights[:actual_batch_size].to(self.cast_to)
+        else:
+            # Exact match - normal operation
+            with torch.no_grad():
+                self.local_weights.copy_(self.weights[inputs])
+                self.local_ids.copy_(inputs)
+            return self.local_weights.to(self.cast_to)
 
 
 class CastedSparseEmbeddingSignSGD_Distributed(Optimizer):

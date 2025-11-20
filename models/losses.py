@@ -96,8 +96,16 @@ class ACTLossHead(nn.Module):
             q_continue_loss = F.binary_cross_entropy_with_logits(outputs["q_continue_logits"], outputs["target_q_continue"], reduction="sum")
 
             metrics["q_continue_loss"] = q_continue_loss.detach()
+        
+        # Auxiliary loss (e.g., for MoA load balancing)
+        aux_loss = 0
+        if "aux_loss" in outputs:
+            # Scale aux_loss by batch size since other losses are summed
+            aux_loss = outputs["aux_loss"] * outputs["logits"].shape[0]
+            metrics["aux_loss"] = aux_loss.detach()
+
         # Filter outputs for return
         detached_outputs = {k: outputs[k].detach() for k in return_keys if k in outputs}
 
-        return new_carry, lm_loss + 0.5 * (q_halt_loss + q_continue_loss), metrics, detached_outputs, new_carry.halted.all()
+        return new_carry, lm_loss + 0.5 * (q_halt_loss + q_continue_loss) + aux_loss, metrics, detached_outputs, new_carry.halted.all()
 

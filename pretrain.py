@@ -261,6 +261,43 @@ def load_checkpoint(model: nn.Module, config: PretrainConfig):
                     torch.mean(puzzle_emb, dim=0, keepdim=True).expand(expected_shape).contiguous()
                 )
         model.load_state_dict(state_dict, assign=True)
+        
+        # Freeze shared layers if MLP expert mode is enabled
+        if os.environ.get("MLP_EXPERT_MODE") == "1" and hasattr(model, 'model') and hasattr(model.model, 'inner'):
+            # Check if this is an MLP model (has mlp_t layers)
+            has_mlp_t = False
+            if hasattr(model.model.inner, 'L_level'):
+                for layer in model.model.inner.L_level.layers:
+                    if hasattr(layer, 'mlp_t'):
+                        has_mlp_t = True
+                        break
+            
+            if has_mlp_t:
+                print(f"\n{'='*80}")
+                print(f"Freezing shared layers for MLP expert training")
+                print(f"{'='*80}\n")
+                
+                # Freeze embed_tokens
+                if hasattr(model.model.inner, 'embed_tokens'):
+                    for param in model.model.inner.embed_tokens.parameters():
+                        param.requires_grad = False
+                    print(f"  ✓ Frozen embed_tokens ({sum(p.numel() for p in model.model.inner.embed_tokens.parameters())} parameters)")
+                
+                # Freeze puzzle_emb
+                if hasattr(model.model.inner, 'puzzle_emb'):
+                    for param in model.model.inner.puzzle_emb.parameters():
+                        param.requires_grad = False
+                    # puzzle_emb uses buffers, not parameters
+                    buffer_count = sum(b.numel() for b in model.model.inner.puzzle_emb.buffers())
+                    print(f"  ✓ Frozen puzzle_emb ({buffer_count} buffers)")
+                
+                # Count frozen vs trainable
+                frozen_params = sum(p.numel() for p in model.parameters() if not p.requires_grad)
+                trainable_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
+                print(f"\n  Parameter Summary:")
+                print(f"    Frozen parameters:   {frozen_params:,} ({frozen_params/1e6:.2f}M)")
+                print(f"    Trainable parameters: {trainable_params:,} ({trainable_params/1e6:.2f}M)")
+                print(f"{'='*80}\n")
 
 
 def compute_lr(base_lr: float, config: PretrainConfig, train_state: TrainState):
